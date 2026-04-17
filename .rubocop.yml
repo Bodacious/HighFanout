@@ -1,0 +1,23 @@
+plugins:
+  - rubocop-minitest
+  - rubocop-rake
+
+AllCops:
+  NewCops: enable
+Metrics/AbcSize:
+  Max: 200
+Metrics/BlockLength:
+  Exclude:
+    - 'test/**/*'
+Metrics/ClassLength:
+  Max: 720
+Metrics/CyclomaticComplexity:
+  Max: 9
+Metrics/MethodLength:
+  Max: 100
+Metrics/PerceivedComplexity:
+  Max: 10
+Style/Documentation:
+  Enabled: false
+Style/OneClassPerFile:
+  Enabled: false
