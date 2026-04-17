@@ -19,13 +19,13 @@ module Subscriptions
       plan = subscription.plan
 
       unless subscription.active?
-        errors << 'Subscription is not active'
-        return failure(subscription)
+        add_error 'Subscription is not active'
+        return failure(subscription:)
       end
 
       if subscription.renewal_due_at.nil? || subscription.renewal_due_at > now
-        errors << 'Subscription is not due for renewal'
-        return failure(subscription)
+        add_error 'Subscription is not due for renewal'
+        return failure(subscription:)
       end
 
       amount_cents = plan.price_cents
@@ -53,8 +53,8 @@ module Subscriptions
         invoice.update!(status: 'failed')
         subscription.update!(status: 'past_due')
         CustomerMessenger.new(customer).send_payment_method_required(subscription: subscription)
-        errors << 'No payment method available'
-        return failure(subscription, invoice: invoice)
+        add_error 'No payment method available'
+        return failure(subscription:, invoice: invoice)
       end
 
       payment = Payments::ChargeCustomer.new(
@@ -82,15 +82,10 @@ module Subscriptions
           properties: { subscription_id: subscription.id, invoice_id: invoice.id }
         )
 
-        Result.new(
-          success: true,
-          extra: {
-            subscription: subscription,
-            invoice: invoice,
-            payment: payment
-          },
-
-          errors: []
+        success(
+          subscription: subscription,
+          invoice: invoice,
+          payment: payment
         )
       else
         invoice.update!(status: 'failed')
@@ -102,41 +97,35 @@ module Subscriptions
           failure_message: payment.failure_message
         )
 
-        errors << (payment.failure_message.presence || 'Payment failed')
+        add_error(payment.failure_message.presence || 'Payment failed')
 
-        Result.new(
-          success: false,
-          extra: {
-            subscription: subscription,
-            invoice: invoice,
-            payment: payment
-          },
-
-          errors: errors
-        )
+        failure(subscription: subscription, invoice: invoice, payment: payment)
       end
     rescue ActiveRecord::RecordNotFound
-      Result.new(
-        success: false,
-        extra: { subscription: nil,
-                 invoice: nil,
-                 payment: nil  },
-        errors: ['Subscription not found']
-      )
+      add_error('Subscription not found')
+      failure(subscription: nil, invoice: nil, payment: nil)
     end
 
     private
 
     attr_reader :subscription_id, :now, :errors
 
-    def failure(subscription, invoice: nil)
+    def add_error(message)
+      errors << message
+    end
+
+    def success(**kwargs)
+      Result.new(
+        success: true,
+        extra: kwargs,
+        errors: errors
+      )
+    end
+
+    def failure(**kwargs)
       Result.new(
         success: false,
-        extra: {
-          subscription: subscription,
-          invoice: invoice,
-          payment: nil
-        },
+        extra: kwargs,
         errors: errors
       )
     end
